@@ -1,0 +1,202 @@
+import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Menu, X, LogIn } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { auth } from '@/firebaseConfig'; // Import auth
+import { useAuthState } from 'react-firebase-hooks/auth'; // Import the hook
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'; // Import Avatar components
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"; // Import Dropdown components
+
+
+interface NavigationProps {
+  onLoginClick: () => void;
+}
+
+const Navigation: React.FC<NavigationProps> = ({ onLoginClick }) => {
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  const [user, loading, error] = useAuthState(auth); // Use the auth state hook
+
+  const menuItems = [
+    { name: 'Home', href: '#home' },
+    { name: 'About CSI', href: '#about' },
+    { name: 'Events', href: '#events' },
+    { name: 'Team', href: '#team' },
+    { name: 'Blogs', href: '#blogs' },
+    { name: 'Connect With Us', href: '#contact' },
+  ];
+
+  useEffect(() => {
+    const handleScroll = () => {
+      setIsScrolled(window.scrollY > 50);
+    };
+
+    window.addEventListener('scroll', handleScroll);
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  const scrollToSection = (href: string) => {
+    const element = document.querySelector(href);
+    if (element) {
+      element.scrollIntoView({ behavior: 'smooth' });
+    }
+    setIsMobileMenuOpen(false);
+  };
+
+  // Handle logout
+  const handleLogout = async () => {
+    try {
+      await auth.signOut();
+      // Optionally show a logout success message
+      // toast({ title: "Logged out successfully" });
+    } catch (e) {
+      console.error("Error logging out:", e);
+      // Optionally show a logout error message
+      // toast({ title: "Error logging out", variant: "destructive" });
+    }
+  };
+
+
+  return (
+    <motion.nav
+      initial={{ y: -100 }}
+      animate={{ y: 0 }}
+      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
+        isScrolled
+          ? 'bg-background/90 backdrop-blur-lg border-b border-border shadow-lg'
+          : 'bg-transparent'
+      }`}
+    >
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-16 lg:h-20">
+          {/* Logo and Title */}
+          <motion.div
+            className="flex items-center space-x-3"
+            whileHover={{ scale: 1.05 }}
+            transition={{ type: "spring", stiffness: 400, damping: 10 }}
+          >
+            <img
+              src="/lovable-uploads/e98759b5-602f-4fb5-ae20-b08305109a34.png"
+              alt="CSI RSCOE Logo"
+              className="h-10 w-10 lg:h-12 lg:w-12"
+            />
+            <div className="hidden sm:block">
+              <div className="text-lg lg:text-xl font-playfair font-semibold text-foreground">
+                <div className="leading-tight">CSI RSCOE</div>
+                <div className="text-sm lg:text-base text-muted-foreground">Student Chapter</div>
+              </div>
+            </div>
+          </motion.div>
+
+          {/* Desktop Menu */}
+          <div className="hidden lg:flex items-center space-x-8">
+            {menuItems.map((item) => (
+              <motion.button
+                key={item.name}
+                onClick={() => scrollToSection(item.href)}
+                className="text-foreground hover:text-primary transition-colors duration-200 font-medium relative group"
+                whileHover={{ y: -2 }}
+                transition={{ type: "spring", stiffness: 400, damping: 10 }}
+              >
+                {item.name}
+                <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-primary transition-all duration-300 group-hover:w-full"></span>
+              </motion.button>
+            ))}
+
+            {/* Conditionally render Login Button or Profile Photo */}
+            {!user ? ( // If no user is logged in
+              <Button
+                onClick={onLoginClick}
+                variant="outline"
+                size="sm"
+                className="border-primary text-primary hover:gradient-primary hover:text-primary-foreground"
+              >
+                <LogIn className="w-4 h-4 mr-2" />
+                Login
+              </Button>
+            ) : ( // If user is logged in
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Avatar className="cursor-pointer">
+                    <AvatarImage src={user.photoURL || undefined} alt={user.displayName || "User"} />
+                    <AvatarFallback>{user.displayName?.charAt(0).toUpperCase() || user.email?.charAt(0).toUpperCase() || '?'}</AvatarFallback>
+                  </Avatar>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="w-56">
+                  <DropdownMenuLabel>{user.displayName || user.email}</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={handleLogout}>Logout</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
+
+          {/* Mobile Menu Button */}
+          <button
+            className="lg:hidden p-2 text-foreground hover:text-primary transition-colors"
+            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+          >
+            {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+          </button>
+        </div>
+      </div>
+
+      {/* Mobile Menu */}
+      <AnimatePresence>
+        {isMobileMenuOpen && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="lg:hidden bg-background/95 backdrop-blur-lg border-b border-border"
+          >
+            <div className="container mx-auto px-4 py-4 space-y-4">
+              {menuItems.map((item) => (
+                <motion.button
+                  key={item.name}
+                  onClick={() => scrollToSection(item.href)}
+                  className="block w-full text-left py-2 text-foreground hover:text-primary transition-colors"
+                  whileHover={{ x: 10 }}
+                  transition={{ type: "spring", stiffness: 400, damping: 10 }}
+                >
+                  {item.name}
+                </motion.button>
+              ))}
+              {/* Conditionally render Login Button or Profile Photo in mobile menu */}
+              {!user ? (
+                <Button
+                  onClick={onLoginClick}
+                  variant="outline"
+                  size="sm"
+                  className="w-full border-primary text-primary hover:gradient-primary hover:text-primary-foreground"
+                >
+                  <LogIn className="w-4 h-4 mr-2" />
+                  Login
+                </Button>
+              ) : (
+                <div className="flex items-center space-x-2">
+                    <Avatar className="cursor-pointer">
+                    <AvatarImage src={user.photoURL || undefined} alt={user.displayName || "User"} />
+                    <AvatarFallback>{user.displayName?.charAt(0).toUpperCase() || user.email?.charAt(0).toUpperCase() || '?'}</AvatarFallback>
+                    </Avatar>
+                    <span className="text-foreground font-medium">{user.displayName || user.email}</span>
+                    <Button variant="ghost" size="sm" onClick={handleLogout}>Logout</Button>
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.nav>
+  );
+};
+
+export default Navigation;
