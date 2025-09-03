@@ -59,45 +59,6 @@
     --sidebar-border: 220 13% 91%;
     --sidebar-ring: 217.2 91.2% 59.8%;
   }
-
-  .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
-
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
-  }
 }
 
 @layer base {
@@ -150,10 +111,6 @@
     display: none;
   }
   
-  .scroll-snap-start {
-    scroll-snap-align: start;
-  }
-  
   /* Custom gradients */
   .gradient-primary {
     background: var(--gradient-primary);
@@ -173,6 +130,34 @@
     box-shadow: var(--shadow-card);
     border: 1px solid rgba(255, 255, 255, 0.05);
     transition: all 0.3s ease;
+  }
+
+  /* Modal Styles */
+  .modal-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background-color: rgba(0, 0, 0, 0.7);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+  }
+
+  .modal-content {
+    background-color: var(--background);
+    padding: 2rem;
+    border-radius: 0.75rem;
+    box-shadow: var(--shadow-card);
+    max-width: 500px;
+    width: 90%;
+    max-height: 90vh;
+    overflow-y: auto;
+    position: relative;
+    z-index: 1001;
+    color: #333; /* Dark color for text */
   }
 }
 
@@ -211,4 +196,45 @@
     from { transform: translateY(30px); opacity: 0; }
     to { transform: translateY(0); opacity: 1; }
   }
+}
+
+.calendar-dropdown option {
+  background-color: #333 !important; /* Dark background */
+  color: #fff !important; /* White text */
+}
+
+.dark-calendar .rdrCalendarWrapper {
+  background-color: hsl(var(--popover));
+  color: hsl(var(--popover-foreground));
+}
+
+.dark-calendar .rdrMonth {
+  background: hsl(var(--popover));
+}
+
+.dark-calendar .rdrMonthAndYear-label {
+  color: hsl(var(--popover-foreground));
+}
+
+.dark-calendar .rdrDay span {
+  color: hsl(var(--popover-foreground));
+}
+
+.dark-calendar .rdrDayPassive span {
+  color: hsl(var(--muted-foreground));
+}
+
+.dark-calendar .rdrDay:not(.rdrDayPassive) .rdrInRange ~ .rdrDayNumber span,
+.dark-calendar .rdrDay:not(.rdrDayPassive) .rdrStartEdge ~ .rdrDayNumber span,
+.dark-calendar .rdrDay:not(.rdrDayPassive) .rdrEndEdge ~ .rdrDayNumber span,
+.dark-calendar .rdrDay:not(.rdrDayPassive) .rdrSelected ~ .rdrDayNumber span {
+  color: hsl(var(--primary-foreground));
+}
+
+.dark-calendar .rdrNextPrevButton, .dark-calendar .rdrNextPrevButton:hover {
+    background: hsl(var(--popover));
+}
+
+.dark-calendar .rdrNextPrevButton i {
+    border-color: hsl(var(--popover-foreground));
 }

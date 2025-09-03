@@ -1,0 +1,45 @@
+# Dependencies
+/node_modules
+/package-lock.json
+
+# Testing
+/coverage
+
+# Production build
+/dist
+/build
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.pnpm-store/
+
+# Editor directories and files
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Firebase specific
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+
+# Multer uploads (if not part of public/uploads already ignored)
+# If public/uploads is already ignored, this might be redundant.
+# But if you have other upload directories, add them here.
+# /public/uploads/ # This is already in public/ so it's covered by /public/ if you ignore that.
+# If you only want to ignore the *contents* of uploads but keep the directory, use:
+# /public/uploads/*
+# !/public/uploads/.gitkeep # if you want to keep an empty directory in git

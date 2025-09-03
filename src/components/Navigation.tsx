@@ -2,8 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Menu, X, LogIn } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { auth } from '@/firebaseConfig'; // Import auth
+import { auth, db } from '@/firebaseConfig'; // Import auth and db
 import { useAuthState } from 'react-firebase-hooks/auth'; // Import the hook
+import { doc, getDoc } from 'firebase/firestore';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'; // Import Avatar components
 import {
   DropdownMenu,
@@ -13,6 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"; // Import Dropdown components
+import { Link } from 'react-router-dom';
 
 
 interface NavigationProps {
@@ -22,8 +24,8 @@ interface NavigationProps {
 const Navigation: React.FC<NavigationProps> = ({ onLoginClick }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-
   const [user, loading, error] = useAuthState(auth); // Use the auth state hook
+  const [userRole, setUserRole] = useState<string | null>(null);
 
   const menuItems = [
     { name: 'Home', href: '#home' },
@@ -33,6 +35,24 @@ const Navigation: React.FC<NavigationProps> = ({ onLoginClick }) => {
     { name: 'Blogs', href: '#blogs' },
     { name: 'Connect With Us', href: '#contact' },
   ];
+
+  useEffect(() => {
+    const fetchUserRole = async () => {
+      if (user) {
+        const userRef = doc(db, 'users', user.uid);
+        const userSnap = await getDoc(userRef);
+        if (userSnap.exists()) {
+          setUserRole(userSnap.data()?.role || null);
+        }
+      } else {
+        setUserRole(null);
+      }
+    };
+
+    if (!loading) {
+      fetchUserRole();
+    }
+  }, [user, loading]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -84,7 +104,7 @@ const Navigation: React.FC<NavigationProps> = ({ onLoginClick }) => {
             transition={{ type: "spring", stiffness: 400, damping: 10 }}
           >
             <img
-              src="/lovable-uploads/e98759b5-602f-4fb5-ae20-b08305109a34.png"
+              src="/uploads/e98759b5-602f-4fb5-ae20-b08305109a34.png"
               alt="CSI RSCOE Logo"
               className="h-10 w-10 lg:h-12 lg:w-12"
             />
@@ -110,6 +130,18 @@ const Navigation: React.FC<NavigationProps> = ({ onLoginClick }) => {
                 <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-primary transition-all duration-300 group-hover:w-full"></span>
               </motion.button>
             ))}
+
+            {userRole === 'admin' && (
+              <Link to="/admin-dashboard">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-primary text-primary hover:gradient-primary hover:text-primary-foreground"
+                >
+                  Admin Dashboard
+                </Button>
+              </Link>
+            )}
 
             {/* Conditionally render Login Button or Profile Photo */}
             {!user ? ( // If no user is logged in
@@ -170,6 +202,17 @@ const Navigation: React.FC<NavigationProps> = ({ onLoginClick }) => {
                   {item.name}
                 </motion.button>
               ))}
+              {userRole === 'admin' && (
+                <Link to="/admin-dashboard">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full border-primary text-primary hover:gradient-primary hover:text-primary-foreground"
+                  >
+                    Admin Dashboard
+                  </Button>
+                </Link>
+              )}
               {/* Conditionally render Login Button or Profile Photo in mobile menu */}
               {!user ? (
                 <Button

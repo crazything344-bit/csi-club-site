@@ -1,16 +1,29 @@
 'use client';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, useInView } from 'framer-motion';
 import { Calendar, MapPin, Users, ArrowRight, Clock } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from './ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { db, auth } from '@/firebaseConfig';
-import { collection, query, getDocs, addDoc, where } from 'firebase/firestore';
+import { collection, query, getDocs, where, doc, getDoc } from 'firebase/firestore';
 import { useAuthState } from 'react-firebase-hooks/auth';
 import { differenceInSeconds, isPast, format } from 'date-fns';
+import { getDriveDirectLink } from '@/lib/utils';
+import RegistrationForm from './RegistrationForm'; // Import the new component
 
-const Events: React.FC = () => {
+interface Registration {
+  id: string;
+  eventId: string;
+  userId: string;
+}
+
+interface EventsProps {
+  showAll?: boolean;
+}
+
+const Events: React.FC<EventsProps> = ({ showAll = false }) => {
   const ref = useRef(null);
   const isInView = useInView(ref, { once: true, amount: 0.2 });
   const [events, setEvents] = useState<any[]>([]);
@@ -20,16 +33,17 @@ const Events: React.FC = () => {
   const [countdownTimers, setCountdownTimers] = useState<{ [key: string]: string }>({});
   const [allRegistrations, setAllRegistrations] = useState<{ [eventId: string]: any[] }>({});
   const [totalStudentRegistrations, setTotalStudentRegistrations] = useState<number>(0);
+  const [selectedEvent, setSelectedEvent] = useState<any | null>(null);
+  const [isRegistrationOpen, setRegistrationOpen] = useState(false);
 
   // Fetch user role
   useEffect(() => {
     const fetchUserRole = async () => {
       if (user) {
-        const userDoc = await getDocs(
-          query(collection(db, 'users'), where('uid', '==', user.uid))
-        );
-        if (!userDoc.empty) {
-          setUserRole(userDoc.docs[0].data()?.role || null);
+        const userRef = doc(db, 'users', user.uid);
+        const userSnap = await getDoc(userRef);
+        if (userSnap.exists()) {
+          setUserRole(userSnap.data()?.role || null);
         }
       } else {
         setUserRole(null);
@@ -47,11 +61,11 @@ const Events: React.FC = () => {
       if (user && userRole === 'student' && db) {
         const registrationsQuery = query(
           collection(db, 'registrations'),
-          where('studentId', '==', user.uid)
+          where('userId', '==', user.uid) // Corrected field name to userId
         );
         const registrationSnapshot = await getDocs(registrationsQuery);
         const registeredEventIds = registrationSnapshot.docs.map(
-          (doc) => doc.data().eventId
+          (doc) => (doc.data() as Registration).eventId
         );
         setRegisteredEvents(registeredEventIds);
       } else {
@@ -79,21 +93,35 @@ const Events: React.FC = () => {
           id: doc.id,
           ...doc.data(),
         })) as any[];
-        setEvents(eventsList);
+        
+        const sortedEvents = eventsList.sort((a, b) => {
+          const dateA = a.date?.toDate() || 0;
+          const dateB = b.date?.toDate() || 0;
+      
+          if (a.status === 'upcoming' && b.status !== 'upcoming') {
+            return -1;
+          }
+          if (a.status !== 'upcoming' && b.status === 'upcoming') {
+            return 1;
+          }
+          return dateB - dateA; // Sort by date descending
+        });
+
+        setEvents(sortedEvents);
       }
     };
 
     fetchEvents();
   }, []);
 
-  // Fetch all registrations for Admin and Teacher roles
+  // Fetch all registrations
   const fetchAllRegistrations = useCallback(async () => {
-    if ((userRole === 'admin' || userRole === 'teacher') && db) {
+    if (db) {
       const registrationsCollection = collection(db, 'registrations');
       const registrationSnapshot = await getDocs(registrationsCollection);
-      const registrationsList = registrationSnapshot.docs.map((doc) => ({
+      const registrationsList: Registration[] = registrationSnapshot.docs.map((doc) => ({
         id: doc.id,
-        ...doc.data(),
+        ...(doc.data() as Omit<Registration, 'id'>),
       }));
 
       const registrationsByEvent: { [eventId: string]: any[] } = {};
@@ -110,13 +138,11 @@ const Events: React.FC = () => {
       setAllRegistrations(registrationsByEvent);
       setTotalStudentRegistrations(total);
     }
-  }, [userRole]);
+  }, []);
 
   useEffect(() => {
-    if (user && (userRole === 'admin' || userRole === 'teacher')) {
-      fetchAllRegistrations();
-    }
-  }, [user, userRole, fetchAllRegistrations]);
+    fetchAllRegistrations();
+  }, [fetchAllRegistrations]);
 
   // Countdown timer logic
   useEffect(() => {
@@ -150,47 +176,39 @@ const Events: React.FC = () => {
     return () => clearInterval(interval);
   }, [events]);
 
-  // Handle student registration
-  const handleRegister = useCallback(
-    async (event: any) => {
-      if (!user || !db) {
-        alert('Please log in to register for events.');
-        return;
-      }
-      if (userRole !== 'student') {
-        alert('Only students can register for events.');
-        return;
-      }
-      if (
-        event.registrationDeadline &&
-        isPast(new Date(event.registrationDeadline.toDate()))
-      ) {
-        alert('Registration deadline has passed.');
-        return;
-      }
-      if (registeredEvents.includes(event.id)) {
-        alert('You are already registered for this event.');
-        return;
-      }
+  const handleRegisterClick = (event: any) => {
+    if (!user) {
+      alert('Please log in to register for events.');
+      return;
+    }
+    if (userRole !== 'student') {
+      alert('Only students can register for events.');
+      return;
+    }
+    setSelectedEvent(event);
+    setRegistrationOpen(true);
+  };
 
-      try {
-        await addDoc(collection(db, 'registrations'), {
-          studentId: user.uid,
-          eventId: event.id,
-          registeredAt: new Date(),
-        });
-        setRegisteredEvents([...registeredEvents, event.id]);
-        alert('Successfully registered for the event!');
-      } catch (e) {
-        console.error('Error adding registration: ', e);
-        alert('Error registering for the event. Please try again.');
-      }
-    },
-    [user, userRole, registeredEvents]
-  );
+  const handleRegistrationSuccess = (eventId: string) => {
+    setRegisteredEvents([...registeredEvents, eventId]);
+    alert('Successfully registered for the event!');
+  };
+
+  const eventsToShow = showAll ? events : events.slice(0, 4);
+  const upcomingEvents = eventsToShow.filter(event => event.status === 'upcoming' && !registeredEvents.includes(event.id));
+  const completedEvents = eventsToShow.filter(event => event.status !== 'upcoming' && !registeredEvents.includes(event.id));
+
 
   return (
     <section id="events" className="py-20 bg-muted/30 relative overflow-hidden">
+      {isRegistrationOpen && selectedEvent && (
+        <RegistrationForm 
+          event={selectedEvent} 
+          onClose={() => setRegistrationOpen(false)} 
+          onRegistrationSuccess={handleRegistrationSuccess} 
+        />
+      )}
+
       {/* Background decorative elements */}
       <div className="absolute inset-0">
         <div className="absolute top-1/4 right-10 w-40 h-40 bg-secondary/10 rounded-full blur-3xl floating-animation" />
@@ -209,9 +227,8 @@ const Events: React.FC = () => {
           className="text-center mb-16"
         >
           <h2 className="text-4xl md:text-5xl font-playfair font-bold text-foreground mb-6">
-            Upcoming{' '}
             <span className="bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
-              Events
+              Upcoming Events
             </span>
           </h2>
           <p className="text-lg md:text-xl text-muted-foreground max-w-3xl mx-auto">
@@ -230,23 +247,27 @@ const Events: React.FC = () => {
               className="mb-8"
             >
               <h3 className="text-2xl font-playfair font-semibold text-foreground mb-4">
-                My Registered Events
+                <span className="bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+                  My Registered Events
+                </span>
               </h3>
             </motion.div>
-            {events
-              .filter((event) => registeredEvents.includes(event.id))
-              .map((event, index) =>
-                renderEventCard(
-                  event,
-                  index,
-                  userRole,
-                  registeredEvents,
-                  handleRegister,
-                  countdownTimers,
-                  allRegistrations,
-                  isInView
-                )
-              )}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-8">
+              {events
+                .filter((event) => registeredEvents.includes(event.id))
+                .map((event, index) =>
+                  renderEventCard(
+                    event,
+                    index,
+                    userRole,
+                    registeredEvents,
+                    handleRegisterClick, // Changed to handleRegisterClick
+                    countdownTimers,
+                    allRegistrations,
+                    isInView
+                  )
+                )}
+            </div>
           </>
         )}
 
@@ -261,16 +282,16 @@ const Events: React.FC = () => {
           </motion.div>
         )}
 
-        {/* Main Event List */}
-        {(userRole !== 'student' || registeredEvents.length === 0) && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-8">
-            {events.map((event, index) =>
+        {/* Upcoming Events List */}
+        {upcomingEvents.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-8 mt-8">
+            {upcomingEvents.map((event, index) =>
               renderEventCard(
                 event,
                 index,
                 userRole,
                 registeredEvents,
-                handleRegister,
+                handleRegisterClick,
                 countdownTimers,
                 allRegistrations,
                 isInView
@@ -279,21 +300,48 @@ const Events: React.FC = () => {
           </div>
         )}
 
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 30 }}
-          transition={{ duration: 0.8, delay: 0.8 }}
-          className="text-center mt-12"
-        >
-          <Button
-            variant="outline"
-            size="lg"
-            className="border-primary text-primary hover:gradient-primary hover:text-primary-foreground"
+        {/* Completed Events List */}
+        {completedEvents.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-8 mt-8">
+            <h3 className="text-2xl font-playfair font-semibold text-foreground mb-4 col-span-full">
+              <span className="bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+                Completed Events
+              </span>
+            </h3>
+            {completedEvents.map((event, index) =>
+              renderEventCard(
+                event,
+                index,
+                userRole,
+                registeredEvents,
+                handleRegisterClick,
+                countdownTimers,
+                allRegistrations,
+                isInView
+              )
+            )}
+          </div>
+        )}
+
+        {!showAll && (
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 30 }}
+            transition={{ duration: 0.8, delay: 0.8 }}
+            className="text-center mt-12"
           >
-            View All Events
-            <ArrowRight className="w-4 h-4 ml-2" />
-          </Button>
-        </motion.div>
+            <Link to="/events">
+              <Button
+                variant="outline"
+                size="lg"
+                className="border-primary text-primary hover:gradient-primary hover:text-primary-foreground"
+              >
+                View All Events
+                <ArrowRight className="w-4 h-4 ml-2" />
+              </Button>
+            </Link>
+          </motion.div>
+        )}
       </div>
     </section>
   );
@@ -305,7 +353,7 @@ const renderEventCard = (
   index: number,
   userRole: string | null,
   registeredEvents: string[],
-  handleRegister: (event: any) => Promise<void>,
+  handleRegisterClick: (event: any) => void, // Changed to handleRegisterClick
   countdownTimers: { [key: string]: string },
   allRegistrations: { [eventId: string]: any[] },
   isInView: boolean
@@ -316,11 +364,13 @@ const renderEventCard = (
     animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 50 }}
     transition={{ duration: 0.8, delay: index * 0.2 }}
   >
-    <Card className="gradient-card border-none card-hover group overflow-hidden h-full">
+    <Card className={`gradient-card border-none card-hover group overflow-hidden h-full ${event.status !== 'upcoming' ? 'bg-green-100' : ''}`}>
       <div className="relative overflow-hidden">
         <img
           loading="lazy"
-          src={event.image || 'placeholder.jpg'}
+          src={event.image && (event.image.startsWith('/uploads/') || event.image.startsWith('http'))
+              ? event.image
+              : getDriveDirectLink(event.image) || 'placeholder.svg'}
           alt={event.title}
           className="w-full h-48 object-cover transition-transform duration-300 group-hover:scale-110"
         />
@@ -332,7 +382,7 @@ const renderEventCard = (
                 : 'bg-muted text-muted-foreground'
             }`}
           >
-            {event.status === 'upcoming' ? 'Upcoming' : 'Past Event'}
+            {event.status === 'upcoming' ? 'Upcoming' : 'Completed'}
           </span>
         </div>
       </div>
@@ -351,7 +401,7 @@ const renderEventCard = (
           </Tooltip>
         </TooltipProvider>
         <CardDescription className="text-muted-foreground">
-          {event.description}
+          {event.name}
         </CardDescription>
       </CardHeader>
 
@@ -369,7 +419,10 @@ const renderEventCard = (
           </div>
           <div className="flex items-center text-sm text-muted-foreground">
             <Users className="w-4 h-4 mr-2 text-primary" />
-            {event.attendees || 0} Expected Attendees
+            {event.status === 'upcoming'
+              ? `${event.attendees || 0} Expected Attendees`
+              : `${allRegistrations[event.id]?.length || 0} Attended`
+            }
           </div>
           {event.registrationDeadline && (
             <div className="flex items-center text-sm text-muted-foreground">
@@ -404,7 +457,7 @@ const renderEventCard = (
             <Button
               variant="outline"
               className="w-full border-primary text-primary hover:gradient-primary hover:text-primary-foreground group"
-              onClick={() => handleRegister(event)}
+              onClick={() => handleRegisterClick(event)} // Changed to handleRegisterClick
               disabled={
                 event.status === 'past' ||
                 (event.registrationDeadline &&
@@ -444,11 +497,23 @@ const renderEventCard = (
           )}
 
         {(event.status === 'past' ||
-          !userRole ||
           (userRole === 'student' && registeredEvents.includes(event.id))) && (
+          <Link to={`/events/${event.id}`}>
+            <Button
+              variant="outline"
+              className="w-full border-primary text-primary hover:gradient-primary hover:text-primary-foreground group"
+            >
+              View Details
+              <ArrowRight className="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" />
+            </Button>
+          </Link>
+        )}
+
+        {!userRole && (
           <Button
             variant="outline"
             className="w-full border-primary text-primary hover:gradient-primary hover:text-primary-foreground group"
+            onClick={() => alert('Please log in to view event details.')}
           >
             View Details
             <ArrowRight className="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" />
